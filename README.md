@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Calls: the web app
 
-## Getting Started
+The browser version of the Android call app, for the same server (`D:\webrtc-call-app`). Sign in or register,
+connect with an invite code, and make or receive one-to-one video calls with the app or another browser.
 
-First, run the development server:
+## Use it from this PC
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+npm install
+npm run local          # then open http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+This serves the app on your PC and forwards its server calls to the cloud server, so nothing needs deploying.
+For another server: `$env:CALL_SERVER = "http://127.0.0.1:8099"; npm run local`.
+While changing code, `npm run dev` does the same with reload on save.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Put it on the server
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Once, from `D:\webrtc-call-app` (it installs the web server's settings and restarts the call server):
 
-## Learn More
+```powershell
+.\deploy\cloud\deploy.ps1 -Server ubuntu@IP -Domain NAME.duckdns.org -Key C:\keys\oracle.key -Arch amd64
+```
 
-To learn more about Next.js, take a look at the following resources:
+Then, from this folder, every time the web app changes:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```powershell
+.\deploy.ps1 -Server ubuntu@IP -Domain NAME.duckdns.org -Key C:\keys\oracle.key
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Good to know
 
-## Deploy on Vercel
+- **Use a different account in the browser than on your phone.** One account can be connected once: a second
+  connection takes over the first.
+- A browser gets no push: it rings only while the page is open.
+- Camera and microphone work only on `https://` or `http://localhost`.
+- The app and the server must share one address: the server refuses a web page from anywhere else.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Check
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```powershell
+npm run check          # types, lint, unit tests, build
+```
+
+The end-to-end test makes real calls between two Chrome windows with fake cameras. It needs the server on this
+PC (in `D:\webrtc-call-app`: `.\db\up.ps1`, then `go run ./cmd/api -addr 127.0.0.1:8099`), then:
+
+```powershell
+npm run build
+npm run e2e
+```
+
+## How it is put together
+
+| Where | What |
+|---|---|
+| `src/stores/call-controller.ts` | The call as the server describes it (a Zustand store). It decides nothing itself |
+| `src/stores/media-controller.ts` | Joining the media room, retrying, mute and camera (a Zustand store) |
+| `src/lib/events-client.ts` | The live connection: sign-in, pings, reconnect, replies |
+| `src/lib/session.ts` | Login and token refresh, one at a time across tabs |
+| `src/lib/media-engine.ts` | Camera, WebRTC connections, three video sizes |
+| `src/components/` | The screens. Server lists use TanStack Query |
+
+The protocol is `docs/PROTOCOL.md` in the server's repository.
+# webrtc-web
