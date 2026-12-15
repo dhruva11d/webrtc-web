@@ -60,4 +60,18 @@ describe("statistics", () => {
     expect(read([row(1000, 0)], [])[0]).toContain("- kbps");
     expect(read([row(2000, 125_000)], [])[0]).toBe("send f 1280x720 30 fps 1000 kbps limit=-");
   });
+
+  it("shows what the browser believes its upload can carry", () => {
+    const read = createStatsReader();
+    const pair: StatRow = {
+      id: "p1",
+      type: "candidate-pair",
+      timestamp: 1000,
+      nominated: true,
+      state: "succeeded",
+      currentRoundTripTime: 0.045,
+      availableOutgoingBitrate: 2_400_000,
+    };
+    expect(read([pair], [])).toEqual(["round trip 45 ms", "upload estimate 2400 kbps"]);
+  });
 });

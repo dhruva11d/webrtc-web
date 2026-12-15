@@ -50,7 +50,13 @@ export function createStatsReader() {
       lines.push(`voice sent ${fixed(rate(row, "bytesSent"))} kbps`);
     }
     const pair = sending.find((r) => r.type === "candidate-pair" && r.nominated && r.state === "succeeded");
-    if (pair) lines.push(`round trip ${Math.round(num(pair.currentRoundTripTime) * 1000)} ms`);
+    if (pair) {
+      lines.push(`round trip ${Math.round(num(pair.currentRoundTripTime) * 1000)} ms`);
+      // What the browser believes its upload can carry. When it falls, it stops sending the larger pictures.
+      if (typeof pair.availableOutgoingBitrate === "number") {
+        lines.push(`upload estimate ${Math.round(pair.availableOutgoingBitrate / 1000)} kbps`);
+      }
+    }
 
     previous = now;
     return lines;
