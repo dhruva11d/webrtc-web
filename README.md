@@ -63,3 +63,17 @@ npm run e2e
 
 The protocol is `docs/PROTOCOL.md` in the server's repository.
 # webrtc-web
+
+## Hosting on Vercel (instead of the call server)
+
+`vercel.json` sends the app's normal calls (`/v1/*`, `/simulcast*`) on to the call server, and the page opens
+its events socket straight to the server (Vercel cannot forward sockets). The server must list the page:
+
+```powershell
+.\deploy\cloud\deploy.ps1 -Server ubuntu@<ip> -Domain <domain> -Key <key> -Arch amd64 -WebOrigin https://<project>.vercel.app
+```
+
+(run from the server's folder). Then `vercel deploy --prod` here. Without that server step, the page loads and
+signs in, but incoming calls never ring (the socket is refused with 403). Media goes straight to the server
+over UDP, not through Vercel. Every Vercel-forwarded request reaches the server from Vercel's addresses, so the
+server's per-address limits are shared by all web users.

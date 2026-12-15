@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "build": { "env": { "NEXT_PUBLIC_EVENTS_ORIGIN": "https://dhruva-calls.duckdns.org" } },
+  "rewrites": [
+    { "source": "/v1/:path*", "destination": "https://dhruva-calls.duckdns.org/v1/:path*" },
+    { "source": "/simulcast", "destination": "https://dhruva-calls.duckdns.org/simulcast" },
+    { "source": "/simulcast-room", "destination": "https://dhruva-calls.duckdns.org/simulcast-room" },
+    { "source": "/simulcast-sub", "destination": "https://dhruva-calls.duckdns.org/simulcast-sub" },
+    { "source": "/simulcast-select", "destination": "https://dhruva-calls.duckdns.org/simulcast-select" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(self)" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' wss://dhruva-calls.duckdns.org; frame-ancestors 'none'; base-uri 'self'" }
+      ]
+    }
+  ]
+}

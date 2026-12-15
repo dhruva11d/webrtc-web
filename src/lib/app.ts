@@ -26,7 +26,8 @@ function createApp() {
 
   const events = new EventsClient({
     connect: () => {
-      const url = new URL("/v1/events", location.href);
+      // On Vercel, the page is not on the call server and Vercel cannot forward sockets: it names the server.
+      const url = new URL("/v1/events", process.env.NEXT_PUBLIC_EVENTS_ORIGIN || location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       return new WebSocket(url) as unknown as ReturnType<ConstructorParameters<typeof EventsClient>[0]["connect"]>;
     },

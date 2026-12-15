@@ -21,6 +21,9 @@ export interface MediaEngine {
   close(): void;
 }
 
+// Asked for outright: the browser then cancels echo and noise from the microphone, and levels the volume.
+const VOICE: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+
 const CAMERA: MediaTrackConstraints = {
   facingMode: "user",
   width: { ideal: 1280 },
@@ -46,10 +49,10 @@ export class BrowserMediaEngine implements MediaEngine {
     let stream: MediaStream;
     let hasCamera = true;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: CAMERA });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE, video: CAMERA });
     } catch {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE });
       } catch {
         throw new MediaPermissionError();
       }

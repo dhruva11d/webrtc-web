@@ -1,3 +1,4 @@
+
 # Builds the web app and copies it to the call server, where its web server serves it at the same address.
 # The server must have been deployed once with the Caddyfile that serves /var/www/call-web.
 # Example: .\deploy.ps1 -Server ubuntu@203.0.113.10 -Domain mycalls.duckdns.org -Key C:\keys\oracle.key

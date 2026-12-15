@@ -42,3 +42,6 @@ next-env.d.ts
 
 # test output
 /test-results/
+
+.vercel
+.env*
