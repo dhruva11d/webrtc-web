@@ -2,6 +2,7 @@ import { createStore } from "zustand/vanilla";
 import { errorCodeOf } from "../lib/errors";
 import { newRequestId, type EventsClient } from "../lib/events-client";
 import { SLOTS, type GroupEngine } from "../lib/group-engine";
+import { parseLink } from "../lib/join";
 import { layout, NO_LAYOUT, type Layout, type LayoutState } from "../lib/group-layout";
 import { MediaPermissionError } from "../lib/media-engine";
 import type { Sfu, Want } from "../lib/sfu-client";
@@ -31,6 +32,8 @@ export type GroupState = {
   pinned: string | null;
   showAll: boolean;
   view: Layout | null;
+  /** The join link, while the host is looking at it. */
+  invite: { link: string; url?: string } | null;
 };
 
 const noTracks = () => Array<MediaStreamTrack | null>(SLOTS).fill(null);
@@ -48,6 +51,7 @@ const MEDIA_OFF = {
   pinned: null,
   showAll: false,
   view: null,
+  invite: null,
 };
 
 const RETRY_AFTER = 2_000;
@@ -70,6 +74,8 @@ export class GroupController {
   private lastWant = "";
   private wantQueued = false;
   private startId = "";
+  /** Calls this page has left. A snapshot sent before the server heard of it must not bring one back. */
+  private gone = new Set<string>();
   private stopRetry: (() => void) | null = null;
   private stopTick: (() => void) | null = null;
   private stopListening: () => void;
@@ -142,14 +148,70 @@ export class GroupController {
   decline() {
     const call = this.state.call;
     if (call.kind !== "incoming") return;
+    this.gone.add(call.callId);
     this.events.send("call.decline", { call_id: call.callId, id: newRequestId() });
     this.store.setState({ call: { kind: "idle" } });
+  }
+
+  async joinLink(text: string) {
+    if (this.state.call.kind === "in" || this.state.call.kind === "incoming") return;
+    const link = parseLink(text);
+    if (!link) {
+      this.store.setState({ call: { kind: "idle", errorCode: "link_invalid" } });
+      return;
+    }
+    try {
+      await this.events.request("call.join", { call_id: link.callId, link_token: link.token });
+    } catch (error) {
+      this.store.setState({ call: { kind: "idle", errorCode: errorCodeOf(error) } });
+      return;
+    }
+    if (this.callId() !== link.callId.toLowerCase()) {
+      this.gone.delete(link.callId.toLowerCase());
+      this.store.setState({ call: { kind: "in", callId: link.callId.toLowerCase(), snapshot: null } });
+      this.tick();
+    }
+  }
+
+  // ---- what only the host can do; the server checks it ----
+
+  remove(userId: string) {
+    return this.ask("call.remove", { user_id: userId });
+  }
+
+  endForAll() {
+    return this.ask("call.end_all", {});
+  }
+
+  async setLink(action: "on" | "reset" | "off") {
+    const reply = await this.ask("call.link", { action });
+    if (!reply) return;
+    this.store.setState({ invite: reply.enabled && reply.link ? { link: reply.link, url: reply.url } : null });
+  }
+
+  closeInvite() {
+    this.store.setState({ invite: null });
+  }
+
+  private async ask(type: string, fields: Record<string, string>): Promise<ServerMessage | null> {
+    const callId = this.callId();
+    if (!callId) return null;
+    try {
+      return await this.events.request(type, { call_id: callId, ...fields });
+    } catch (error) {
+      const call = this.state.call;
+      if (call.kind === "in") this.store.setState({ call: { ...call, errorCode: errorCodeOf(error) } });
+      return null;
+    }
   }
 
   /** Also works with no line: the server drops whoever stops sending. */
   leave() {
     const callId = this.callId();
-    if (callId) this.events.send("call.leave", { call_id: callId, id: newRequestId() });
+    if (callId) {
+      this.gone.add(callId);
+      this.events.send("call.leave", { call_id: callId, id: newRequestId() });
+    }
     this.stopMedia();
     this.store.setState({ call: { kind: "idle" } });
   }
@@ -162,6 +224,13 @@ export class GroupController {
   reset() {
     this.stopMedia();
     this.store.setState({ call: { kind: "idle" } });
+  }
+
+  /** Keeps the choices of the 1:1 call that has become this one. */
+  carryOver(muted: boolean, cameraOff: boolean) {
+    this.engine?.setMuted(muted);
+    this.engine?.setCameraEnabled(!cameraOff);
+    this.store.setState({ muted, cameraOff });
   }
 
   toggleMute() {
@@ -219,6 +288,7 @@ export class GroupController {
       case "hello.ok": {
         this.store.setState({ enabled: m.server_caps?.includes("group") ?? false });
         const open = m.open_call as unknown as GroupSnapshot | null | undefined;
+        this.gone.clear(); // the server's word on reconnecting is newer than anything remembered
         if (open && "participants" in open) this.adopt(open);
         else if (this.callId()) this.over(null);
         break;
@@ -226,12 +296,13 @@ export class GroupController {
       case "call.incoming":
         if (m.kind !== "group") return;
         if (this.state.call.kind === "in" || this.state.call.kind === "incoming") return;
+        this.gone.delete(m.call_id!);
         this.store.setState({ call: { kind: "incoming", callId: m.call_id!, from: m.from!, others: m.others_count ?? 0 } });
         this.events.send("call.received", { call_id: m.call_id!, id: newRequestId() });
         break;
       case "call.participants": {
         const snapshot = m as unknown as GroupSnapshot;
-        if (mine(snapshot.participants)?.status !== "joined") return;
+        if (this.gone.has(snapshot.call_id) || mine(snapshot.participants)?.status !== "joined") return;
         const call = this.state.call;
         if (call.kind === "in" && call.callId === snapshot.call_id) {
           if (!call.snapshot || snapshot.version > call.snapshot.version) this.apply(snapshot);
@@ -261,6 +332,9 @@ export class GroupController {
         if (m.state === "ended" && m.call_id === this.callId()) this.over(m.end_reason ?? null);
         break;
       }
+      case "call.removed":
+        if (m.call_id === this.callId()) this.over("removed");
+        break;
       case "call.speaking":
         if (m.call_id !== this.callId() || (m.seq ?? 0) <= this.lastSeq) return;
         this.lastSeq = m.seq!;
@@ -281,8 +355,9 @@ export class GroupController {
     if (me?.status === "joined") {
       const call = this.state.call;
       if (call.kind !== "in" || call.callId !== open.call_id) {
+        const { muted, cameraOff } = this.state;
         this.stopMedia();
-        this.store.setState({ call: { kind: "in", callId: open.call_id, snapshot: null } });
+        this.store.setState({ muted, cameraOff, call: { kind: "in", callId: open.call_id, snapshot: null } });
         this.tick();
       }
       this.apply(open);
@@ -314,6 +389,8 @@ export class GroupController {
   }
 
   private over(reason: string | null) {
+    const callId = this.callId();
+    if (callId) this.gone.add(callId);
     this.stopMedia();
     this.store.setState({ call: { kind: "over", reason } });
   }

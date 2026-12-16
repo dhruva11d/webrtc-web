@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorCodeOf } from "@/lib/errors";
+import { PENDING_JOIN } from "@/lib/join";
 import { errorText } from "@/lib/messages";
 import type { Connection, LinkStatus } from "@/lib/types";
 import { useAccount, useApp, useCall, useGroup } from "./providers";
@@ -49,6 +50,7 @@ export function Home() {
       )}
 
       <People />
+      <JoinCall />
       <Invite />
       <NotifyButton />
     </main>
@@ -178,6 +180,41 @@ function People() {
         ))}
       </ul>
     </section>
+  );
+}
+
+function JoinCall() {
+  const { group } = useApp();
+  const { link } = useAccount();
+  const enabled = useGroup().enabled;
+  // Filled in when the person opened a join link; Join is still their choice.
+  const [text, setText] = useState(() => sessionStorage.getItem(PENDING_JOIN) ?? "");
+  if (!enabled) return null;
+  return (
+    <form
+      className={`${card} space-y-2`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        sessionStorage.removeItem(PENDING_JOIN);
+        void group.joinLink(text);
+        setText("");
+      }}
+    >
+      <h2 className="font-semibold">Join a call with a link</h2>
+      <div className="flex flex-wrap gap-2">
+        <input
+          className={`${input} min-w-0 flex-1`}
+          aria-label="Call link"
+          placeholder="Paste a call link"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          required
+        />
+        <button type="submit" className={button.success} disabled={link !== "online"}>
+          Join
+        </button>
+      </div>
+    </form>
   );
 }
 

@@ -125,7 +125,9 @@ try {
   step("one left and the others go on");
 
   for (const page of [asha, ben, cara, dev]) await page.getByRole("button", { name: "Leave" }).click();
-  await asha.getByRole("button", { name: "Call Ben" }).waitFor();
+  for (const page of [asha, ben, cara, dev]) await page.getByRole("button", { name: "Create my invite code" }).waitFor();
+  await asha.waitForTimeout(1500); // a late snapshot must not put anyone back
+  for (const page of [asha, ben, cara, dev]) await page.getByRole("button", { name: "Leave" }).waitFor({ state: "hidden" });
   step("everybody left");
 
   await asha.getByRole("button", { name: "Call Ben" }).click();
@@ -139,7 +141,31 @@ try {
   step("a 1:1 call grew into a group of three");
   await cara.screenshot({ path: `${results}group-upgraded.png` });
 
-  for (const page of [asha, ben, cara]) await page.getByRole("button", { name: "Leave" }).click();
+  // Dev opens the host's link like anyone would, then presses Join.
+  await asha.getByRole("button", { name: "Invite link" }).click();
+  const link = await asha.getByTestId("invite-link").textContent();
+  await asha.getByRole("button", { name: "Close" }).click();
+  await dev.goto(link.replace(/^https?:\/\/[^/]+/, base));
+  await dev.getByRole("button", { name: "Join", exact: true }).click();
+  await asha.getByText("Group call · 4 people").waitFor();
+  await shows(dev, 3, "joined by link");
+  step("a person joins with the link");
+
+  await asha.getByRole("button", { name: "Remove Dev from the call" }).click();
+  await asha.getByRole("button", { name: "Yes, remove Dev from the call" }).click();
+  await dev.getByText("The host removed you from the call.").waitFor();
+  await asha.getByText("Group call · 3 people").waitFor();
+  await dev.getByRole("button", { name: "Close" }).click();
+  await dev.getByLabel("Call link").fill(link);
+  await dev.getByRole("button", { name: "Join", exact: true }).click();
+  await dev.getByText("The host removed you from this call.").waitFor();
+  step("a removed person is out and the link does not bring them back");
+
+  await asha.getByRole("button", { name: "End for all" }).click();
+  await asha.getByRole("button", { name: "Yes, end for all" }).click();
+  for (const page of [ben, cara]) await page.getByText("The host ended the call.").waitFor();
+  step("the host ends the call for everyone");
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("group e2e passed");
 } catch (error) {

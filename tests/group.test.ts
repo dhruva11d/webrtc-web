@@ -90,6 +90,64 @@ describe("GroupController", () => {
     expect(engine.closed).toBe(true);
   });
 
+  it("stays muted when a 1:1 call becomes a group call, also when it learns that on reconnecting", async () => {
+    const t = fakeEvents();
+    await t.connect();
+    const { sfu } = fakeSfu();
+    const engine = new FakeGroupEngine();
+    const muted: boolean[] = [];
+    engine.openLocalMedia = async (wasMuted?: boolean) => {
+      muted.push(wasMuted ?? false);
+      return { stream: stream("local"), hasCamera: true };
+    };
+    const group = new GroupController(t.events, sfu, () => engine, t.timers, () => "me", () => t.timers.now);
+    group.carryOver(true, false);
+    t.socket().server({
+      type: "hello.ok",
+      server_caps: ["group"],
+      open_call: { call_id: "g3", kind: "group", state: "active", version: 1, host_id: "me", max: 10, participants: [person("me", 0)] },
+    });
+    t.socket().server({ type: "call.accepted", call_id: "g3", kind: "group", media: ticket });
+    await settle();
+    expect(muted).toEqual([true]);
+    expect(group.store.getState().muted).toBe(true);
+  });
+
+  it("joins with a pasted link, and leaves the screen when the host removes them", async () => {
+    const t = fakeEvents();
+    await t.connect();
+    const { sfu } = fakeSfu();
+    const group = new GroupController(t.events, sfu, () => new FakeGroupEngine(), t.timers, () => "me", () => t.timers.now);
+    await group.joinLink("https://web.example/join#nothing");
+    expect(group.store.getState().call).toEqual({ kind: "idle", errorCode: "link_invalid" });
+
+    const joined = group.joinLink("https://web.example/join#g4.SECRET");
+    const sent = t.socket().last("call.join")!;
+    expect(sent).toMatchObject({ call_id: "g4", link_token: "SECRET" });
+    t.socket().server({ type: "call.state", reply_to: sent.id, call_id: "g4", state: "active", kind: "group" });
+    await joined;
+    expect(group.store.getState().call).toMatchObject({ kind: "in", callId: "g4" });
+
+    t.socket().server({ type: "call.removed", call_id: "g4" });
+    expect(group.store.getState().call).toEqual({ kind: "over", reason: "removed" });
+  });
+
+  it("is not pulled back into a call it left by a snapshot that was already on its way", async () => {
+    const t = fakeEvents();
+    await t.connect();
+    const { sfu } = fakeSfu();
+    const group = new GroupController(t.events, sfu, () => new FakeGroupEngine(), t.timers, () => "me", () => t.timers.now);
+    const snapshot = () =>
+      t.socket().server({ type: "call.participants", call_id: "g5", kind: "group", state: "active", version: 9, host_id: "me", max: 10, participants: [person("me", 0)] });
+    snapshot();
+    expect(group.store.getState().call.kind).toBe("in");
+    group.leave();
+    snapshot();
+    expect(group.store.getState().call.kind).toBe("idle");
+    t.socket().server({ type: "call.incoming", call_id: "g5", kind: "group", from: { id: "h", display_name: "H" }, others_count: 1 });
+    expect(group.store.getState().call.kind).toBe("incoming");
+  });
+
   it("rings, and joins nothing before the person accepts", async () => {
     const t = fakeEvents();
     await t.connect();

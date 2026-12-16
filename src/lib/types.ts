@@ -89,6 +89,10 @@ export type ServerMessage = {
   active?: string[];
   need?: string[];
   busy?: string[];
+  /** `call.link`: "CALLID.TOKEN" is a key to the call. */
+  enabled?: boolean;
+  link?: string;
+  url?: string;
 };
 
 export type LinkStatus =

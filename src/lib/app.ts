@@ -44,6 +44,7 @@ function createApp() {
   const media = new MediaController(createSfu(http), () => new BrowserMediaEngine(), timers);
   const call = new CallController(events, api.getCall, media, timers);
   const group = new GroupController(events, createSfu(http), () => new BrowserGroupEngine(), timers, () => account.getState().user?.id ?? null);
+  call.onUpgrade = (muted, cameraOff) => group.carryOver(muted, cameraOff);
 
   events.onStatus((link) => {
     account.setState({ link });

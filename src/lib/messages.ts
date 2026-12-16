@@ -18,6 +18,9 @@ const ERRORS: Record<string, string> = {
   update_required: "Someone you chose needs to update the app first.",
   wrong_kind: "That does not work on this call.",
   bad_request: "Choose at least two people.",
+  not_host: "Only the host can do that.",
+  link_invalid: "This link no longer works.",
+  removed: "The host removed you from this call.",
 };
 
 export const errorText = (code: string) => ERRORS[code] ?? "Something went wrong. Try again.";
@@ -31,6 +34,8 @@ const END_REASONS: Record<string, string> = {
   failed: "Could not connect the call.",
   dropped: "The connection was lost.",
   unavailable: "They cannot be reached right now.",
+  host_ended: "The host ended the call.",
+  removed: "The host removed you from the call.",
 };
 
 export const endReasonText = (reason: string | null) => END_REASONS[reason ?? ""] ?? "Call ended.";

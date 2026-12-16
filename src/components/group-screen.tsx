@@ -6,7 +6,7 @@ import { ring } from "@/lib/ringtone";
 import type { Participant } from "@/lib/types";
 import { AddPeople } from "./add-people";
 import { useAccount, useApp, useGroup } from "./providers";
-import { button } from "./ui";
+import { button, card } from "./ui";
 
 const overlay = "fixed inset-0 z-20 flex flex-col bg-slate-950";
 const centered = `${overlay} items-center justify-center gap-6 p-6 text-center`;
@@ -57,7 +57,8 @@ function Talking() {
   const [adding, setAdding] = useState(false);
   if (state.call.kind !== "in") return null;
   const { snapshot, errorCode, notice, callId } = state.call;
-  const { view, showAll, muted, cameraOff, hasCamera, local, status, dominant, active, pinned } = state;
+  const { view, showAll, muted, cameraOff, hasCamera, local, status, dominant, active, pinned, invite } = state;
+  const host = snapshot?.host_id === user?.id;
 
   const everyone = snapshot?.participants ?? [];
   const byId = new Map(everyone.map((p) => [p.user_id, p]));
@@ -89,6 +90,7 @@ function Talking() {
         pinned={pinned === id}
         isHost={snapshot?.host_id === id}
         onPin={() => group.togglePin(id)}
+        onRemove={host ? () => void group.remove(id) : undefined}
       />
     );
   };
@@ -151,10 +153,17 @@ function Talking() {
         <button type="button" className={button.quiet} onClick={() => setAdding(true)}>
           Add person
         </button>
+        {host && (
+          <button type="button" className={button.quiet} onClick={() => void group.setLink("on")}>
+            Invite link
+          </button>
+        )}
         <button type="button" className={button.danger} onClick={() => group.leave()}>
           Leave
         </button>
+        {host && <EndForAll onEnd={() => void group.endForAll()} />}
       </div>
+      {invite && <InviteLink url={invite.url ?? `${location.origin}/join#${invite.link}`} />}
       {adding && (
         <AddPeople
           already={everyone.map((p) => p.user_id)}
@@ -173,6 +182,7 @@ function Tile({
   pinned,
   isHost,
   onPin,
+  onRemove,
 }: {
   person: Participant;
   track: MediaStreamTrack | null;
@@ -180,7 +190,10 @@ function Tile({
   pinned: boolean;
   isHost: boolean;
   onPin: () => void;
+  /** Only for the host. */
+  onRemove?: () => void;
 }) {
+  const [removing, setRemoving] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = track ? new MediaStream([track]) : null;
@@ -190,6 +203,18 @@ function Tile({
     .filter(Boolean)
     .join(", ");
   return (
+    <div className="relative grid">
+      {onRemove && (
+        <button
+          type="button"
+          className={`${removing ? button.danger : button.quiet} absolute top-2 right-2 z-10 text-sm`}
+          onClick={() => (removing ? onRemove() : setRemoving(true))}
+          onBlur={() => setRemoving(false)}
+          aria-label={removing ? `Yes, remove ${person.name} from the call` : `Remove ${person.name} from the call`}
+        >
+          {removing ? "Yes, remove" : "Remove"}
+        </button>
+      )}
     <button
       type="button"
       className={`relative min-h-32 overflow-hidden rounded-lg bg-slate-800 ${speaking ? "ring-4 ring-emerald-400" : ""}`}
@@ -211,6 +236,46 @@ function Tile({
         {isHost ? " · host" : ""}
       </span>
     </button>
+    </div>
+  );
+}
+
+function EndForAll({ onEnd }: { onEnd: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <button type="button" className={button.danger} onClick={() => (sure ? onEnd() : setSure(true))} onBlur={() => setSure(false)}>
+      {sure ? "Yes, end for all" : "End for all"}
+    </button>
+  );
+}
+
+function InviteLink({ url }: { url: string }) {
+  const { group } = useApp();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-label="Invite link">
+      <div className={`${card} w-full max-w-sm space-y-3`}>
+        <h2 className="font-semibold">Invite link</h2>
+        <p className="font-mono text-sm break-all" data-testid="invite-link">
+          {url}
+        </p>
+        <p className="text-sm text-slate-400">Anyone signed in who has it can join. Share it with care.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={button.primary} onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}>
+            {copied ? "Copied" : "Copy"}
+          </button>
+          <button type="button" className={button.quiet} onClick={() => void group.setLink("reset").then(() => setCopied(false))}>
+            New link
+          </button>
+          <button type="button" className={button.danger} onClick={() => void group.setLink("off")}>
+            Turn off
+          </button>
+          <button type="button" className={button.quiet} onClick={() => group.closeInvite()}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

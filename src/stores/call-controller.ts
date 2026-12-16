@@ -28,6 +28,8 @@ const ONLINE_WAIT = 10_000;
  * sends a request, and what appears on screen is the answer.
  */
 export class CallController {
+  /** The call is going on as a group call: it must start as muted as this one was. */
+  onUpgrade?: (muted: boolean, cameraOff: boolean) => void;
   readonly store = createStore<{ call: CallState }>(() => ({ call: { kind: "idle" } }));
   /** Bumped by a new call and by giving up, so a late answer to an abandoned request is cancelled. */
   private attempt = 0;
@@ -217,6 +219,8 @@ export class CallController {
   private release(callId: string) {
     const state = this.state;
     if (state.kind !== "ongoing" || state.call.id !== callId) return;
+    const { muted, cameraOff } = this.media.store.getState();
+    this.onUpgrade?.(muted, cameraOff);
     this.media.leave();
     this.set({ kind: "idle" });
   }
