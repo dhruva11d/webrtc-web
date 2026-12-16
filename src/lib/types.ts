@@ -31,6 +31,38 @@ export type MediaTicket = {
   watch: string[];
 };
 
+export type Participant = {
+  user_id: string;
+  name: string;
+  seat: number | null;
+  status: "invited" | "joined";
+  muted: boolean;
+  camera_off: boolean;
+  joined_at?: string;
+  media: "idle" | "connecting" | "connected" | "lost";
+};
+
+/** `call.participants`, also `hello.ok.open_call` of a group call: the whole truth, newest version wins. */
+export type GroupSnapshot = {
+  call_id: string;
+  kind: "group";
+  state: CallPhase;
+  version: number;
+  host_id: string;
+  max: number;
+  participants: Participant[];
+};
+
+export type GroupTicket = {
+  sfu_url: string;
+  /** A secret, like MediaTicket.token. */
+  token: string;
+  room: string;
+  publish_as: string;
+  seat: number;
+  slots: number;
+};
+
 export type ServerMessage = {
   type: string;
   reply_to?: string;
@@ -40,9 +72,23 @@ export type ServerMessage = {
   end_reason?: string;
   from?: Connection;
   open_call?: CallView | null;
-  media?: MediaTicket;
+  media?: MediaTicket | GroupTicket;
   muted?: boolean;
   camera_off?: boolean;
+  kind?: "group";
+  /** `hello.ok`: what the server offers. */
+  server_caps?: string[];
+  /** Group messages. */
+  others_count?: number;
+  version?: number;
+  host_id?: string;
+  max?: number;
+  participants?: Participant[];
+  seq?: number;
+  dominant?: string | null;
+  active?: string[];
+  need?: string[];
+  busy?: string[];
 };
 
 export type LinkStatus =

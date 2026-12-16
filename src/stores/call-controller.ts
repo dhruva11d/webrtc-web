@@ -178,14 +178,24 @@ export class CallController {
 
   private onMessage(m: ServerMessage) {
     switch (m.type) {
-      case "hello.ok":
-        void this.onSnapshot(m.open_call ?? null);
+      case "hello.ok": {
+        const open = m.open_call ?? null;
+        // A group call belongs to GroupController, also the one this 1:1 call has just become.
+        if (open && "participants" in open) {
+          this.release((open as unknown as { call_id: string }).call_id);
+          void this.onSnapshot(null);
+        } else void this.onSnapshot(open);
+        break;
+      }
+      case "call.participants":
+        this.release(m.call_id!);
         break;
       case "call.incoming":
-        this.onIncoming(m);
+        if (m.kind !== "group") this.onIncoming(m);
         break;
       case "call.state":
-        this.onState(m);
+        // A group reply to call.invite can carry this call's id while it is still a 1:1 call.
+        if (m.kind !== "group") this.onState(m);
         break;
       case "call.ringing":
         this.update(m, { peerRinging: true });
@@ -195,12 +205,20 @@ export class CallController {
         break;
       case "call.accepted": {
         const state = this.state;
-        if (state.kind === "ongoing" && state.call.id === m.call_id && m.media) {
+        if (m.kind !== "group" && state.kind === "ongoing" && state.call.id === m.call_id && m.media && "watch" in m.media) {
           void this.media.join(m.media).then(() => this.sendPeerState());
         }
         break;
       }
     }
+  }
+
+  /** Somebody was added: the call goes on as a group call, so this screen lets go without ending it. */
+  private release(callId: string) {
+    const state = this.state;
+    if (state.kind !== "ongoing" || state.call.id !== callId) return;
+    this.media.leave();
+    this.set({ kind: "idle" });
   }
 
   private update(m: ServerMessage, change: Partial<CallData>) {

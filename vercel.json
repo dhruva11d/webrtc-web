@@ -7,7 +7,9 @@
     { "source": "/simulcast", "destination": "https://dhruva-calls.duckdns.org/simulcast" },
     { "source": "/simulcast-room", "destination": "https://dhruva-calls.duckdns.org/simulcast-room" },
     { "source": "/simulcast-sub", "destination": "https://dhruva-calls.duckdns.org/simulcast-sub" },
-    { "source": "/simulcast-select", "destination": "https://dhruva-calls.duckdns.org/simulcast-select" }
+    { "source": "/simulcast-select", "destination": "https://dhruva-calls.duckdns.org/simulcast-select" },
+    { "source": "/simulcast-down", "destination": "https://dhruva-calls.duckdns.org/simulcast-down" },
+    { "source": "/simulcast-want", "destination": "https://dhruva-calls.duckdns.org/simulcast-want" }
   ],
   "headers": [
     {

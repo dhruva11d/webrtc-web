@@ -11,6 +11,13 @@ const ERRORS: Record<string, string> = {
   caller_busy: "You are already in a call.",
   not_found: "That no longer exists.",
   offline: "No connection to the server. Try again.",
+  call_full: "The call is full (10 people).",
+  server_busy: "The server is busy. Try again later.",
+  unavailable: "Group calls are not available.",
+  too_many_invitees: "A call holds 10 people.",
+  update_required: "Someone you chose needs to update the app first.",
+  wrong_kind: "That does not work on this call.",
+  bad_request: "Choose at least two people.",
 };
 
 export const errorText = (code: string) => ERRORS[code] ?? "Something went wrong. Try again.";

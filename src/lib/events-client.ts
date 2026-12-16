@@ -116,7 +116,7 @@ export class EventsClient {
     if (generation !== this.generation) return;
     const socket = (this.socket = this.options.connect());
     this.lastHeard = this.now();
-    socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: "hello", access_token: token }));
+    socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: "hello", access_token: token, caps: ["group"] }));
     socket.onmessage = (event) => this.receive(generation, event.data);
     socket.onclose = (event) => void this.closed(generation, event.code);
     this.stopPing = this.options.timers.every(PING_EVERY, () => this.pingTime(generation));

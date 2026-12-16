@@ -5,7 +5,7 @@ import { useState } from "react";
 import { errorCodeOf } from "@/lib/errors";
 import { errorText } from "@/lib/messages";
 import type { Connection, LinkStatus } from "@/lib/types";
-import { useAccount, useApp, useCall } from "./providers";
+import { useAccount, useApp, useCall, useGroup } from "./providers";
 import { button, card, input } from "./ui";
 
 const LINK: Record<LinkStatus, { text: string; dot: string }> = {
@@ -56,13 +56,16 @@ export function Home() {
 }
 
 function People() {
-  const { api, call } = useApp();
+  const app = useApp();
+  const { api, call } = app;
   const { user, link } = useAccount();
   const state = useCall();
   const queryClient = useQueryClient();
   const key = ["connections", user?.id];
   // Someone may redeem your code at any moment, and nothing tells this page.
   const people = useQuery({ queryKey: key, queryFn: api.connections, refetchInterval: 15_000 });
+  const group = useGroup();
+  const [picked, setPicked] = useState<string[] | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const remove = useMutation({
     mutationFn: (person: Connection) => api.removeConnection(person.id),
@@ -80,6 +83,38 @@ function People() {
           {errorText(state.errorCode)}
         </p>
       )}
+      {group.call.kind === "idle" && group.call.errorCode && (
+        <p role="alert" className="text-sm text-red-400">
+          {errorText(group.call.errorCode)}
+        </p>
+      )}
+      {group.enabled && (people.data?.length ?? 0) >= 2 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {picked === null ? (
+            <button type="button" className={button.primary} onClick={() => setPicked([])}>
+              New group call
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={button.success}
+                disabled={link !== "online" || picked.length < 2 || picked.length > 9}
+                onClick={() => {
+                  void app.group.start(picked);
+                  setPicked(null);
+                }}
+              >
+                Call {picked.length} people
+              </button>
+              <button type="button" className={button.quiet} onClick={() => setPicked(null)}>
+                Cancel
+              </button>
+              <span className="text-sm text-slate-400">Tick 2 to 9 people.</span>
+            </>
+          )}
+        </div>
+      )}
       {people.isPending && <p className="text-slate-400">Loading…</p>}
       {people.error && <p className="text-sm text-red-400">{errorText(errorCodeOf(people.error))}</p>}
       {people.data?.length === 0 && (
@@ -88,7 +123,20 @@ function People() {
       <ul className="divide-y divide-slate-700">
         {people.data?.map((person) => (
           <li key={person.id} className="flex items-center justify-between gap-2 py-2">
-            <span>{person.display_name}</span>
+            {picked === null ? (
+              <span>{person.display_name}</span>
+            ) : (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(person.id)}
+                  onChange={(event) =>
+                    setPicked(event.target.checked ? [...picked, person.id] : picked.filter((id) => id !== person.id))
+                  }
+                />
+                {person.display_name}
+              </label>
+            )}
             <span className="flex gap-2">
               {removing === person.id ? (
                 <>

@@ -8,7 +8,7 @@ describe("EventsClient", () => {
     t.events.start();
     await settle();
     t.socket().onopen?.();
-    expect(t.socket().sent).toEqual([{ v: 1, type: "hello", access_token: "token" }]);
+    expect(t.socket().sent).toEqual([{ v: 1, type: "hello", access_token: "token", caps: ["group"] }]);
     expect(t.events.status).toBe("connecting");
     t.socket().server({ type: "hello.ok", open_call: null });
     expect(t.events.status).toBe("online");

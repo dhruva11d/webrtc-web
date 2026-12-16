@@ -1,7 +1,10 @@
 import type { Http } from "./http";
-import type { MediaTicket } from "./types";
+import type { GroupTicket, MediaTicket } from "./types";
 
 type Description = { sdp: string };
+
+export type Tier = "full" | "main" | "grid" | "hidden";
+export type Want = { seat: number; tier: Tier; pinned: boolean };
 
 /**
  * The media server's HTTP signalling. Paths are relative on purpose: `ticket.sfu_url` is how a phone
@@ -9,7 +12,7 @@ type Description = { sdp: string };
  */
 export function createSfu(http: Http) {
   return {
-    async publish(ticket: MediaTicket, offerSdp: string): Promise<string> {
+    async publish(ticket: Pick<MediaTicket, "token" | "room" | "publish_as">, offerSdp: string): Promise<string> {
       const query = new URLSearchParams({ room: ticket.room, user: ticket.publish_as });
       const { data } = await http("POST", `/simulcast?${query}`, {
         token: ticket.token,
@@ -32,6 +35,20 @@ export function createSfu(http: Http) {
         body: { type: "offer", sdp: offerSdp },
       });
       return { id: headers.get("x-sub-id") ?? "", answerSdp: (data as Description).sdp };
+    },
+
+    async openDownlink(ticket: GroupTicket, offerSdp: string) {
+      const query = new URLSearchParams({ room: ticket.room, user: ticket.publish_as });
+      const { data, headers } = await http("POST", `/simulcast-down?${query}`, {
+        token: ticket.token,
+        body: { type: "offer", sdp: offerSdp },
+      });
+      return { id: headers.get("x-sub-id") ?? "", answerSdp: (data as Description).sdp };
+    },
+
+    /** Which seats are on screen and how big. The list replaces the last one. */
+    async want(ticket: GroupTicket, downlinkId: string, want: Want[]): Promise<void> {
+      await http("POST", "/simulcast-want", { token: ticket.token, body: { sub: downlinkId, want } });
     },
 
     /** Lets the server pick the video layer from its bandwidth estimate. */

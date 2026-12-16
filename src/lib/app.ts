@@ -1,8 +1,10 @@
 import { createStore } from "zustand/vanilla";
 import { CallController } from "../stores/call-controller";
+import { GroupController } from "../stores/group-controller";
 import { MediaController } from "../stores/media-controller";
 import { createApi } from "./api";
 import { EventsClient } from "./events-client";
+import { BrowserGroupEngine } from "./group-engine";
 import { createHttp } from "./http";
 import { BrowserMediaEngine } from "./media-engine";
 import { browserLock, browserSessionStore, SESSION_KEY, SessionManager } from "./session";
@@ -41,12 +43,16 @@ function createApp() {
   });
   const media = new MediaController(createSfu(http), () => new BrowserMediaEngine(), timers);
   const call = new CallController(events, api.getCall, media, timers);
+  const group = new GroupController(events, createSfu(http), () => new BrowserGroupEngine(), timers, () => account.getState().user?.id ?? null);
 
   events.onStatus((link) => {
     account.setState({ link });
     if (link === "signedOut") void session.logout();
     // Another tab or device took the line: this one must stop using the camera for the call too.
-    if (link === "replaced") call.reset();
+    if (link === "replaced") {
+      call.reset();
+      group.reset();
+    }
   });
 
   session.subscribe((current) => {
@@ -56,6 +62,7 @@ function createApp() {
     } else {
       events.stop();
       call.reset();
+      group.reset();
       account.setState({ status: "signedOut", user: null });
     }
   });
@@ -66,7 +73,7 @@ function createApp() {
 
   void session.restore();
 
-  return { session, api, events, media, call, account };
+  return { session, api, events, media, call, group, account };
 }
 
 export type App = ReturnType<typeof createApp>;

@@ -17,6 +17,7 @@ export function useApp(): App {
 export const useAccount = () => useStore(useApp().account);
 export const useCall = () => useStore(useApp().call.store, (s) => s.call);
 export const useMedia = () => useStore(useApp().media.store);
+export const useGroup = () => useStore(useApp().group.store);
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));

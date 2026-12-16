@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { errorText, endReasonText } from "@/lib/messages";
 import { ring } from "@/lib/ringtone";
 import type { CallData } from "@/stores/call-controller";
-import { useApp, useCall, useMedia } from "./providers";
+import { AddPeople } from "./add-people";
+import { useApp, useCall, useGroup, useMedia } from "./providers";
 import { button } from "./ui";
 
 const overlay = "fixed inset-0 z-10 flex flex-col bg-slate-950";
@@ -66,6 +67,8 @@ function Talking({ data, errorCode }: { data: CallData; errorCode?: string }) {
   const { call, media } = useApp();
   const { status, muted, cameraOff, hasCamera, local, remote } = useMedia();
   const [showStats, setShowStats] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { app, groupsOn } = { app: useApp(), groupsOn: useGroup().enabled };
 
   const notices = [
     data.phase === "connecting" && "Connecting…",
@@ -118,6 +121,18 @@ function Talking({ data, errorCode }: { data: CallData; errorCode?: string }) {
         <button type="button" className={button.quiet} aria-pressed={showStats} onClick={() => setShowStats(!showStats)}>
           Stats
         </button>
+        {adding && (
+          <AddPeople
+            already={[data.peer.id]}
+            onClose={() => setAdding(false)}
+            onAdd={(ids) => void app.group.invite(data.id, ids)}
+          />
+        )}
+        {groupsOn && data.phase === "active" && (
+          <button type="button" className={button.quiet} onClick={() => setAdding(true)}>
+            Add person
+          </button>
+        )}
         <button type="button" className={button.danger} onClick={() => void call.hangUp()}>
           Hang up
         </button>

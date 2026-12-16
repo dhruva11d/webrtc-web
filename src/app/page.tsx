@@ -2,6 +2,7 @@
 
 import { AuthForm } from "@/components/auth-form";
 import { CallScreen } from "@/components/call-screen";
+import { GroupScreen } from "@/components/group-screen";
 import { Home } from "@/components/home";
 import { useAccount } from "@/components/providers";
 
@@ -13,6 +14,7 @@ export default function Page() {
     <>
       <Home />
       <CallScreen />
+      <GroupScreen />
     </>
   );
 }

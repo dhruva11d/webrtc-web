@@ -155,6 +155,8 @@ export function fakeSfu(publishers: () => string[] = () => ["them"]) {
     publishers: async () => publishers(),
     subscribe: async (_ticket, from) => (log.push(`subscribe ${from}`), { id: "sub", answerSdp: "subscribe-answer" }),
     selectAutomatic: async (_ticket, id) => void log.push(`select ${id}`),
+    openDownlink: async (ticket) => (log.push(`downlink ${ticket.room}`), { id: "down", answerSdp: "down-answer" }),
+    want: async (_ticket, _id, want) => void log.push(`want ${want.map((w) => `${w.seat}:${w.tier}`).join(" ")}`),
   };
   return { sfu, log };
 }

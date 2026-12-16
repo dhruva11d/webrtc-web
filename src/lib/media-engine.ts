@@ -36,12 +36,12 @@ export class BrowserMediaEngine implements MediaEngine {
   onRemoteMedia: ((stream: MediaStream) => void) | null = null;
   private local: MediaStream | null = null;
   private publisher: RTCPeerConnection | null = null;
-  private subscriber: RTCPeerConnection | null = null;
-  private videoSender: RTCRtpSender | null = null;
+  protected subscriber: RTCPeerConnection | null = null;
+  protected videoSender: RTCRtpSender | null = null;
   private stopPlaceholder: (() => void) | null = null;
   private readStats = createStatsReader();
   private cameraEnabled = true;
-  private closed = false;
+  protected closed = false;
 
   async openLocalMedia(muted: boolean, cameraOff: boolean) {
     // Absent on a page that is not HTTPS or localhost.
@@ -168,7 +168,7 @@ export class BrowserMediaEngine implements MediaEngine {
     this.subscriber?.close();
   }
 
-  private connection() {
+  protected connection() {
     const pc = new RTCPeerConnection();
     pc.onconnectionstatechange = () => {
       if (!this.closed && pc.connectionState === "failed") this.onFailed?.();
@@ -205,7 +205,7 @@ async function preferSmoothMotion(sender: RTCRtpSender) {
   }
 }
 
-async function offer(pc: RTCPeerConnection) {
+export async function offer(pc: RTCPeerConnection) {
   const { sdp } = await pc.createOffer();
   await pc.setLocalDescription({ type: "offer", sdp: askForAudioResends(sdp!) });
   await new Promise<void>((resolve) => {
