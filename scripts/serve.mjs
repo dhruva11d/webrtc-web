@@ -28,7 +28,7 @@ const TYPES = {
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
 };
-// The same headers as the server's Caddyfile, so that a rule that breaks the app shows up here.
+// The same headers as the server's Caddyfile (the frame worker is a file of this site, so script-src covers it), so that a rule that breaks the app shows up here.
 const HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",

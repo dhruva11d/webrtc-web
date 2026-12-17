@@ -20,6 +20,8 @@ const ERRORS: Record<string, string> = {
   bad_request: "Choose at least two people.",
   not_host: "Only the host can do that.",
   link_invalid: "This link no longer works.",
+  e2ee_required: "This call is end-to-end encrypted. It needs an up-to-date app or browser.",
+  key_unavailable: "Could not get the encryption key yet.",
   removed: "The host removed you from this call.",
 };
 

@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla";
+import type { KeyManager } from "../lib/e2ee/key-manager";
 import { errorCodeOf } from "../lib/errors";
 import { newRequestId, type EventsClient } from "../lib/events-client";
 import { SLOTS, type GroupEngine } from "../lib/group-engine";
@@ -34,6 +35,8 @@ export type GroupState = {
   view: Layout | null;
   /** The join link, while the host is looking at it. */
   invite: { link: string; url?: string } | null;
+  /** This network blocks UDP, so the server sends small pictures over TCP. */
+  limited: boolean;
 };
 
 const noTracks = () => Array<MediaStreamTrack | null>(SLOTS).fill(null);
@@ -52,6 +55,7 @@ const MEDIA_OFF = {
   showAll: false,
   view: null,
   invite: null,
+  limited: false,
 };
 
 const RETRY_AFTER = 2_000;
@@ -74,6 +78,8 @@ export class GroupController {
   private lastWant = "";
   private wantQueued = false;
   private startId = "";
+  /** A call this page took over while it was going on. */
+  private resumed = "";
   /** Calls this page has left. A snapshot sent before the server heard of it must not bring one back. */
   private gone = new Set<string>();
   private stopRetry: (() => void) | null = null;
@@ -83,10 +89,11 @@ export class GroupController {
   constructor(
     private events: EventsClient,
     private sfu: Sfu,
-    private createEngine: () => GroupEngine,
+    private createEngine: (encrypted: boolean) => GroupEngine,
     private timers: Timers,
     private me: () => string | null,
     private now: () => number = Date.now,
+    private keys?: KeyManager,
   ) {
     this.stopListening = events.onMessage((m) => this.onMessage(m));
   }
@@ -315,7 +322,7 @@ export class GroupController {
         break;
       }
       case "call.accepted":
-        if (m.kind === "group" && m.media && m.call_id === this.callId()) void this.join(m.media as GroupTicket);
+        if (m.kind === "group" && m.media && m.call_id === this.callId()) void this.join(m.media as GroupTicket, m.e2ee || this.keys?.covers(m.call_id!));
         break;
       case "call.state": {
         if (m.kind !== "group") return;
@@ -357,6 +364,7 @@ export class GroupController {
       if (call.kind !== "in" || call.callId !== open.call_id) {
         const { muted, cameraOff } = this.state;
         this.stopMedia();
+        this.resumed = open.call_id;
         this.store.setState({ muted, cameraOff, call: { kind: "in", callId: open.call_id, snapshot: null } });
         this.tick();
       }
@@ -380,7 +388,20 @@ export class GroupController {
     const call = this.state.call;
     if (call.kind !== "in") return;
     this.store.setState({ call: { ...call, snapshot } });
+    this.shareKeys(snapshot);
     this.relayout();
+  }
+
+  private shareKeys(snapshot: GroupSnapshot) {
+    if (!snapshot.e2ee) return;
+    this.keys?.update({
+      callId: snapshot.call_id,
+      leaderId: snapshot.host_id,
+      others: snapshot.participants
+        .filter((p) => p.status === "joined" && p.user_id !== this.me())
+        .map((p) => ({ userId: p.user_id, deviceId: p.device_id, seat: p.seat })),
+      resumed: this.resumed === snapshot.call_id,
+    });
   }
 
   private note(notice: string) {
@@ -419,6 +440,13 @@ export class GroupController {
     this.layoutState = view.state;
     this.store.setState({ view });
     this.sendWant();
+    void this.readPath();
+  }
+
+  private async readPath() {
+    const engine = this.engine;
+    const limited = await engine?.usesTcp().catch(() => false);
+    if (engine === this.engine && limited !== undefined && limited !== this.state.limited) this.store.setState({ limited });
   }
 
   private wanted(): Want[] {
@@ -452,7 +480,7 @@ export class GroupController {
 
   // ---- media ----
 
-  private async join(ticket: GroupTicket) {
+  private async join(ticket: GroupTicket, encrypted = false) {
     const { status } = this.state;
     if (this.ticket?.room === ticket.room && (status === "joining" || status === "joined")) return;
     const generation = ++this.generation;
@@ -460,7 +488,7 @@ export class GroupController {
     this.stopRetry?.();
     this.closeEngine();
     this.ticket = ticket;
-    const engine = (this.engine = this.createEngine());
+    const engine = (this.engine = this.createEngine(encrypted));
     engine.onFailed = () => this.failed(generation);
     engine.onTrack = (seat, track) => {
       if (stale()) return;
@@ -530,6 +558,9 @@ export class GroupController {
     this.generation++;
     this.stopRetry?.();
     this.stopTick?.();
+    // Not while nothing was going on: a 1:1 call that is becoming this one has the keys.
+    if (this.ticket || this.state.call.kind === "in") this.keys?.end();
+    this.resumed = "";
     this.closeEngine();
     this.ticket = null;
     this.need = null;

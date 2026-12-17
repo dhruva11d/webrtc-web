@@ -39,12 +39,12 @@ export class MediaController {
 
   constructor(
     private sfu: Sfu,
-    private createEngine: () => MediaEngine,
+    private createEngine: (encrypted: boolean) => MediaEngine,
     private timers: Timers,
     private now: () => number = Date.now,
   ) {}
 
-  async join(ticket: MediaTicket): Promise<void> {
+  async join(ticket: MediaTicket, encrypted = false): Promise<void> {
     const { status } = this.store.getState();
     if (this.room === ticket.room && (status === "joining" || status === "joined")) return;
     const generation = ++this.generation;
@@ -52,7 +52,7 @@ export class MediaController {
     this.stopRetry?.();
     this.closeEngine();
     this.room = ticket.room;
-    const engine = (this.engine = this.createEngine());
+    const engine = (this.engine = this.createEngine(encrypted));
     engine.onFailed = () => this.failed(generation);
     engine.onRemoteMedia = (remote) => {
       if (!stale()) this.store.setState({ remote });

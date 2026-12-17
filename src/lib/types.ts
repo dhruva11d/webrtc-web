@@ -40,6 +40,8 @@ export type Participant = {
   camera_off: boolean;
   joined_at?: string;
   media: "idle" | "connecting" | "connected" | "lost";
+  /** Only in an encrypted call. */
+  device_id?: string;
 };
 
 /** `call.participants`, also `hello.ok.open_call` of a group call: the whole truth, newest version wins. */
@@ -51,6 +53,7 @@ export type GroupSnapshot = {
   host_id: string;
   max: number;
   participants: Participant[];
+  e2ee?: boolean;
 };
 
 export type GroupTicket = {
@@ -89,6 +92,16 @@ export type ServerMessage = {
   active?: string[];
   need?: string[];
   busy?: string[];
+  /** End-to-end encryption. `envelope` is sealed for this device; never log it. */
+  e2ee?: boolean;
+  leader_id?: string;
+  peer_device_id?: string;
+  user_id?: string;
+  device_id?: string;
+  epoch?: number;
+  from_device?: string;
+  from_user_id?: string;
+  envelope?: unknown;
   /** `call.link`: "CALLID.TOKEN" is a key to the call. */
   enabled?: boolean;
   link?: string;

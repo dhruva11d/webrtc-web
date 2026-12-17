@@ -15,6 +15,8 @@ export type EventsOptions = {
   accessToken: () => Promise<string>;
   /** Asked when the server refuses the socket's login: false means sign out. */
   stillSignedIn: () => Promise<boolean>;
+  /** What this app adds to `hello`: its capabilities and its encryption device. */
+  hello?: () => Promise<Record<string, unknown>>;
   timers: Timers;
   now?: () => number;
 };
@@ -114,9 +116,15 @@ export class EventsClient {
       return;
     }
     if (generation !== this.generation) return;
+    let extra: Record<string, unknown> = {};
+    if (this.options.hello) {
+      // Without it the call features still work, only unencrypted.
+      extra = await this.options.hello().catch(() => ({}));
+      if (generation !== this.generation) return;
+    }
     const socket = (this.socket = this.options.connect());
     this.lastHeard = this.now();
-    socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: "hello", access_token: token, caps: ["group"] }));
+    socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: "hello", access_token: token, caps: ["group"], ...extra }));
     socket.onmessage = (event) => this.receive(generation, event.data);
     socket.onclose = (event) => void this.closed(generation, event.code);
     this.stopPing = this.options.timers.every(PING_EVERY, () => this.pingTime(generation));

@@ -1,11 +1,13 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { endReasonText, errorText } from "@/lib/messages";
 import { ring } from "@/lib/ringtone";
 import type { Participant } from "@/lib/types";
 import { AddPeople } from "./add-people";
-import { useAccount, useApp, useGroup } from "./providers";
+import { LockBadge } from "./lock";
+import { useAccount, useApp, useGroup, useLock } from "./providers";
 import { button, card } from "./ui";
 
 const overlay = "fixed inset-0 z-20 flex flex-col bg-slate-950";
@@ -51,13 +53,15 @@ export function GroupScreen() {
 }
 
 function Talking() {
-  const { group } = useApp();
+  const { group, api, keys } = useApp();
   const { user } = useAccount();
   const state = useGroup();
+  const lock = useLock();
+  const contacts = useQuery({ queryKey: ["connections", user?.id], queryFn: api.connections }).data;
   const [adding, setAdding] = useState(false);
   if (state.call.kind !== "in") return null;
   const { snapshot, errorCode, notice, callId } = state.call;
-  const { view, showAll, muted, cameraOff, hasCamera, local, status, dominant, active, pinned, invite } = state;
+  const { view, showAll, muted, cameraOff, hasCamera, local, status, dominant, active, pinned, invite, limited } = state;
   const host = snapshot?.host_id === user?.id;
 
   const everyone = snapshot?.participants ?? [];
@@ -71,6 +75,7 @@ function Talking() {
   const notices = [
     status === "joining" && "Connecting…",
     status === "retrying" && "Video failed, trying again…",
+    limited && "Limited network: pictures are smaller.",
     status === "denied" && "Allow the camera and microphone for this page, then try again.",
     !hasCamera && "No camera found: they can hear you but not see you.",
     ringingNames.length > 0 && `Ringing: ${ringingNames.join(", ")}`,
@@ -89,6 +94,9 @@ function Talking() {
         speaking={active.includes(id) || dominant === id}
         pinned={pinned === id}
         isHost={snapshot?.host_id === id}
+        // In an encrypted call: somebody who is not a contact (they came by a link) cannot be vouched for.
+        unverified={lock.state !== "none" && contacts !== undefined && !contacts.some((c) => c.id === id)}
+        cannotDecrypt={lock.cannot.includes(id)}
         onPin={() => group.togglePin(id)}
         onRemove={host ? () => void group.remove(id) : undefined}
       />
@@ -123,6 +131,7 @@ function Talking() {
         </div>
         {others.length === 0 && <p className="absolute inset-0 m-auto h-fit text-center text-slate-400">Waiting for the others…</p>}
         <div className="pointer-events-none absolute top-3 left-3 space-y-1">
+          <LockBadge lock={lock} nameOf={(id) => byId.get(id)?.name ?? "someone"} onAccept={() => keys?.accept()} />
           {notices.map((n) => (
             <p key={n} role="status" className="w-fit rounded bg-black/60 px-2 py-1 text-sm">
               {n}
@@ -181,6 +190,8 @@ function Tile({
   speaking,
   pinned,
   isHost,
+  unverified,
+  cannotDecrypt,
   onPin,
   onRemove,
 }: {
@@ -189,6 +200,8 @@ function Tile({
   speaking: boolean;
   pinned: boolean;
   isHost: boolean;
+  unverified: boolean;
+  cannotDecrypt: boolean;
   onPin: () => void;
   /** Only for the host. */
   onRemove?: () => void;
@@ -199,7 +212,7 @@ function Tile({
     if (ref.current) ref.current.srcObject = track ? new MediaStream([track]) : null;
   }, [track]);
   const reconnecting = person.media === "lost";
-  const label = [person.name, speaking && "speaking", person.muted && "muted", person.camera_off && "camera off", isHost && "host"]
+  const label = [person.name, speaking && "speaking", person.muted && "muted", person.camera_off && "camera off", isHost && "host", unverified && "not verified", cannotDecrypt && "cannot be decrypted"]
     .filter(Boolean)
     .join(", ");
   return (
@@ -228,12 +241,14 @@ function Tile({
           {person.name.slice(0, 2).toUpperCase()}
         </span>
       )}
+      {cannotDecrypt && <span className="absolute inset-0 flex items-center justify-center bg-black/80">Can&apos;t decrypt</span>}
       {reconnecting && <span className="absolute inset-0 flex items-center justify-center bg-black/60">Reconnecting…</span>}
       <span className="absolute bottom-2 left-2 max-w-full truncate rounded bg-black/60 px-2 py-1 text-sm">
         {person.name}
         {person.muted ? " · muted" : ""}
         {pinned ? " · pinned" : ""}
         {isHost ? " · host" : ""}
+        {unverified ? " · not verified" : ""}
       </span>
     </button>
     </div>

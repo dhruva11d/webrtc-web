@@ -28,6 +28,10 @@ class FakeGroupEngine implements GroupEngine {
   async switchCamera() {
     return null;
   }
+  tcp = false;
+  async usesTcp() {
+    return this.tcp;
+  }
   async stats() {
     return [];
   }

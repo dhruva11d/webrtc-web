@@ -1,4 +1,5 @@
 import { askForAudioResends } from "./audio-sdp";
+import type { FrameTransforms } from "./e2ee/frames";
 import { createStatsReader, type StatRow } from "./stats";
 
 /** The camera or microphone could not be opened. Trying again by itself would not help. */
@@ -43,6 +44,9 @@ export class BrowserMediaEngine implements MediaEngine {
   private cameraEnabled = true;
   protected closed = false;
 
+  /** `frames` is given for an encrypted call: every frame then goes through it, in both directions. */
+  constructor(protected frames: FrameTransforms | null = null) {}
+
   async openLocalMedia(muted: boolean, cameraOff: boolean) {
     // Absent on a page that is not HTTPS or localhost.
     if (!navigator.mediaDevices) throw new MediaPermissionError();
@@ -76,7 +80,11 @@ export class BrowserMediaEngine implements MediaEngine {
   async createPublishOffer() {
     const pc = (this.publisher = this.connection());
     const stream = this.local!;
-    preferRedundantAudio(pc.addTransceiver(stream.getAudioTracks()[0], { direction: "sendonly", streams: [stream] }));
+    const audio = pc.addTransceiver(stream.getAudioTracks()[0], { direction: "sendonly", streams: [stream] });
+    // Encrypted voice goes without redundancy: the server cannot take it out again for who cannot read it.
+    if (this.frames) plainAudio(audio, RTCRtpSender);
+    else preferRedundantAudio(audio);
+    this.frames?.attach(audio.sender, "encode", "audio", "");
     const video = pc.addTransceiver(stream.getVideoTracks()[0], {
       direction: "sendonly",
       streams: [stream],
@@ -88,7 +96,8 @@ export class BrowserMediaEngine implements MediaEngine {
       ],
     });
     this.videoSender = video.sender;
-    preferVp8(video);
+    preferVp8(video, RTCRtpSender, this.frames !== null);
+    this.frames?.attach(video.sender, "encode", "video", "");
     await preferSmoothMotion(video.sender);
     return offer(pc);
   }
@@ -105,8 +114,10 @@ export class BrowserMediaEngine implements MediaEngine {
       remote.push(event.track);
       this.onRemoteMedia?.(new MediaStream(remote));
     };
-    pc.addTransceiver("video", { direction: "recvonly" });
-    pc.addTransceiver("audio", { direction: "recvonly" });
+    const video = pc.addTransceiver("video", { direction: "recvonly" });
+    const audio = pc.addTransceiver("audio", { direction: "recvonly" });
+    this.decrypting(video, "video", "peer");
+    this.decrypting(audio, "audio", "peer");
     return offer(pc);
   }
 
@@ -168,8 +179,16 @@ export class BrowserMediaEngine implements MediaEngine {
     this.subscriber?.close();
   }
 
+  /** Attached before the offer, so that no frame is played without being opened. */
+  protected decrypting(line: RTCRtpTransceiver, kind: "audio" | "video", id: string) {
+    if (!this.frames) return;
+    if (kind === "audio") plainAudio(line, RTCRtpReceiver);
+    else preferVp8(line, RTCRtpReceiver, true);
+    this.frames.attach(line.receiver, "decode", kind, id);
+  }
+
   protected connection() {
-    const pc = new RTCPeerConnection();
+    const pc = new RTCPeerConnection(this.frames?.config());
     pc.onconnectionstatechange = () => {
       if (!this.closed && pc.connectionState === "failed") this.onFailed?.();
     };
@@ -185,13 +204,23 @@ function preferRedundantAudio(transceiver: RTCRtpTransceiver) {
   transceiver.setCodecPreferences([...codecs.filter(isRed), ...codecs.filter((c) => !isRed(c))]);
 }
 
-/** The server forwards VP8 and H.264; the software VP8 encoder is the one that can always do simulcast. */
-function preferVp8(transceiver: RTCRtpTransceiver) {
-  const codecs = RTCRtpSender.getCapabilities?.("video")?.codecs ?? [];
+/** No redundant copies: with them the server could not read what it forwards (encrypted calls only). */
+function plainAudio(transceiver: RTCRtpTransceiver, side: typeof RTCRtpSender | typeof RTCRtpReceiver) {
+  const codecs = side.getCapabilities?.("audio")?.codecs ?? [];
+  if (!codecs.length || !transceiver.setCodecPreferences) return;
+  transceiver.setCodecPreferences(codecs.filter((c) => c.mimeType.toLowerCase() !== "audio/red"));
+}
+
+/**
+ * The server forwards VP8 and H.264; the software VP8 encoder is the one that can always do simulcast. Encrypted calls
+ * are VP8 only: the clear bytes left for the server are VP8's.
+ */
+function preferVp8(transceiver: RTCRtpTransceiver, side: typeof RTCRtpSender | typeof RTCRtpReceiver, encrypted: boolean) {
+  const codecs = side.getCapabilities?.("video")?.codecs ?? [];
   const named = (...names: string[]) => codecs.filter((c) => names.includes(c.mimeType.toLowerCase()));
   const vp8 = named("video/vp8");
   if (!vp8.length || !transceiver.setCodecPreferences) return;
-  transceiver.setCodecPreferences([...vp8, ...named("video/rtx", "video/red", "video/ulpfec")]);
+  transceiver.setCodecPreferences([...vp8, ...(encrypted ? named("video/rtx") : named("video/rtx", "video/red", "video/ulpfec"))]);
 }
 
 /** On a busy device or a weak link a softer picture is better than a jerky one. */

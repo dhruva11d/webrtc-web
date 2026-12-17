@@ -1,4 +1,5 @@
 import { BrowserMediaEngine, type MediaEngine, offer } from "./media-engine";
+import { connectionPath, type StatRow } from "./stats";
 
 export const SLOTS = 10;
 
@@ -21,6 +22,8 @@ export interface GroupEngine
   setDownlinkAnswer(sdp: string): Promise<void>;
   /** Sends only the sizes the server asked for (`media.layers`). */
   setLayers(need: string[]): Promise<void>;
+  /** Whether what is received comes over TCP, the slower way round a network that blocks UDP. */
+  usesTcp(): Promise<boolean>;
 }
 
 export class BrowserGroupEngine extends BrowserMediaEngine implements GroupEngine {
@@ -32,6 +35,7 @@ export class BrowserGroupEngine extends BrowserMediaEngine implements GroupEngin
     const lines = (["audio", "video"] as const).flatMap((kind) =>
       Array.from({ length: SLOTS }, () => pc.addTransceiver(kind, { direction: "recvonly" })),
     );
+    lines.forEach((line, i) => this.decrypting(line, i < SLOTS ? "audio" : "video", `seat:${i % SLOTS}`));
     pc.ontrack = (event) => {
       const line = lines.indexOf(event.transceiver);
       if (!this.closed && line >= 0) this.onTrack?.(line % SLOTS, event.track);
@@ -41,6 +45,12 @@ export class BrowserGroupEngine extends BrowserMediaEngine implements GroupEngin
 
   async setDownlinkAnswer(sdp: string) {
     await this.subscriber!.setRemoteDescription({ type: "answer", sdp });
+  }
+
+  async usesTcp() {
+    const rows: StatRow[] = [];
+    (await this.subscriber?.getStats())?.forEach((row) => rows.push(row as StatRow));
+    return connectionPath(rows) === "tcp";
   }
 
   async setLayers(need: string[]) {

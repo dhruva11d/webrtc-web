@@ -62,6 +62,13 @@ async function seesVideo(page, who) {
   if ((await at()) <= before) throw new Error(`${who}: the video stopped`);
 }
 
+// E2EE=1 expects the server to encrypt calls (E2EE_CALLS=on).
+async function locked(what) {
+  if (process.env.E2EE !== "1") return;
+  for (const page of people) await page.locator('[data-testid="lock"][data-state="encrypted"]').waitFor();
+  step(`${what}: both show the lock`);
+}
+
 try {
   const asha = await person("Asha");
   const ravi = await person("Ravi");
@@ -81,6 +88,7 @@ try {
   await seesVideo(asha, "Asha");
   await seesVideo(ravi, "Ravi");
   step("call answered: both see moving video");
+  await locked("call answered");
   await asha.screenshot({ path: shot("in-call.png") });
 
   await asha.getByRole("button", { name: "Stats" }).click();
@@ -98,6 +106,7 @@ try {
   await asha.reload();
   await seesVideo(asha, "Asha after reload");
   step("the call survived a page reload");
+  await locked("after the reload");
 
   await asha.getByRole("button", { name: "Hang up" }).click();
   await ravi.getByText("Call ended.").waitFor();

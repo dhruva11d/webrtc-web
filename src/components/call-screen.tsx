@@ -5,7 +5,8 @@ import { errorText, endReasonText } from "@/lib/messages";
 import { ring } from "@/lib/ringtone";
 import type { CallData } from "@/stores/call-controller";
 import { AddPeople } from "./add-people";
-import { useApp, useCall, useGroup, useMedia } from "./providers";
+import { LockBadge } from "./lock";
+import { useApp, useCall, useGroup, useLock, useMedia } from "./providers";
 import { button } from "./ui";
 
 const overlay = "fixed inset-0 z-10 flex flex-col bg-slate-950";
@@ -69,6 +70,7 @@ function Talking({ data, errorCode }: { data: CallData; errorCode?: string }) {
   const [showStats, setShowStats] = useState(false);
   const [adding, setAdding] = useState(false);
   const { app, groupsOn } = { app: useApp(), groupsOn: useGroup().enabled };
+  const lock = useLock();
 
   const notices = [
     data.phase === "connecting" && "Connecting…",
@@ -88,6 +90,7 @@ function Talking({ data, errorCode }: { data: CallData; errorCode?: string }) {
         {!remote && <p className="absolute inset-0 m-auto h-fit text-center text-slate-400">Waiting for video…</p>}
         <div className="absolute top-3 left-3 space-y-1">
           <h2 className="w-fit rounded bg-black/60 px-2 py-1 font-semibold">{data.peer.display_name}</h2>
+          <LockBadge lock={lock} nameOf={() => data.peer.display_name} onAccept={() => app.keys?.accept()} />
           {notices.map((notice) => (
             <p key={notice} role="status" className="w-fit rounded bg-black/60 px-2 py-1 text-sm">
               {notice}

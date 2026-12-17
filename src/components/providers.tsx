@@ -3,7 +3,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { type App, getApp } from "@/lib/app";
+import type { Lock } from "@/lib/e2ee/key-manager";
 
 const AppContext = createContext<App | null>(null);
 const never = () => () => {};
@@ -18,6 +20,10 @@ export const useAccount = () => useStore(useApp().account);
 export const useCall = () => useStore(useApp().call.store, (s) => s.call);
 export const useMedia = () => useStore(useApp().media.store);
 export const useGroup = () => useStore(useApp().group.store);
+
+/** For a browser that cannot encrypt: there is never a lock. */
+const noLock = createStore<Lock>(() => ({ state: "none", cannot: [], changed: [], code: null }));
+export const useLock = () => useStore(useApp().keys?.store ?? noLock);
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));

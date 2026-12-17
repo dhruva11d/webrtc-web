@@ -1,6 +1,18 @@
 /** A row of `RTCPeerConnection.getStats()`. */
 export type StatRow = { type: string; id: string; timestamp: number } & Record<string, unknown>;
 
+/**
+ * How the media of one connection travels: "udp", or "tcp" when the network blocks UDP. null while nothing is chosen.
+ */
+export function connectionPath(rows: StatRow[]): string | null {
+  const chosen = rows.find((r) => r.type === "transport")?.selectedCandidatePairId;
+  const pair = rows.find(
+    (r) => r.type === "candidate-pair" && (chosen ? r.id === chosen : r.nominated && r.state === "succeeded"),
+  );
+  const local = pair && rows.find((r) => r.id === pair.localCandidateId);
+  return typeof local?.protocol === "string" ? local.protocol : null;
+}
+
 /** Turns browser statistics into a few lines. Rates need the previous reading, so it remembers it. */
 export function createStatsReader() {
   let previous = new Map<string, StatRow>();
@@ -57,6 +69,9 @@ export function createStatsReader() {
         lines.push(`upload estimate ${Math.round(pair.availableOutgoingBitrate / 1000)} kbps`);
       }
     }
+
+    const path = connectionPath(sending);
+    if (path) lines.push(`path ${path}`);
 
     previous = now;
     return lines;

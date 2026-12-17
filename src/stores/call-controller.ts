@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla";
+import type { KeyManager } from "../lib/e2ee/key-manager";
 import { errorCodeOf,EventError, NotOnlineError, SignedOutError } from "../lib/errors";
 import { newRequestId, type EventsClient } from "../lib/events-client";
 import type { Timers } from "../lib/timers";
@@ -34,12 +35,15 @@ export class CallController {
   /** Bumped by a new call and by giving up, so a late answer to an abandoned request is cancelled. */
   private attempt = 0;
   private stop: () => void;
+  /** A call that was already going on when this page connected. */
+  private resumed: string | null = null;
 
   constructor(
     private events: EventsClient,
     private getCall: (callId: string) => Promise<CallView>,
     private media: MediaController,
     private timers: Timers,
+    private keys?: KeyManager,
   ) {
     this.stop = events.onMessage((m) => this.onMessage(m));
     media.onNeedTicket = () => this.renewMedia();
@@ -105,6 +109,7 @@ export class CallController {
   /** On sign-out nothing of the previous person's call may stay on screen. */
   reset() {
     this.attempt++;
+    this.keys?.end();
     this.media.leave();
     this.set({ kind: "idle" });
   }
@@ -208,7 +213,15 @@ export class CallController {
       case "call.accepted": {
         const state = this.state;
         if (m.kind !== "group" && state.kind === "ongoing" && state.call.id === m.call_id && m.media && "watch" in m.media) {
-          void this.media.join(m.media).then(() => this.sendPeerState());
+          if (m.e2ee && m.leader_id) {
+            this.keys?.update({
+              callId: m.call_id!,
+              leaderId: m.leader_id,
+              others: [{ userId: state.call.peer.id, deviceId: m.peer_device_id }],
+              resumed: this.resumed === m.call_id,
+            });
+          }
+          void this.media.join(m.media, m.e2ee || this.keys?.covers(m.call_id!)).then(() => this.sendPeerState());
         }
         break;
       }
@@ -252,6 +265,7 @@ export class CallController {
     if (call.phase === "ringing") {
       if (call.incoming) this.confirmRinging(call.id);
     } else {
+      if (!same) this.resumed = call.id;
       this.renewMedia(); // the page may have been reloaded and have no ticket any more
     }
   }
@@ -294,6 +308,7 @@ export class CallController {
 
   private over(call: CallData, reason: string | null) {
     this.set({ kind: "over", call: { ...call, phase: "ended" }, reason });
+    this.keys?.end();
     this.media.leave();
   }
 }
